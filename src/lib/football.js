@@ -1,0 +1,281 @@
+export const NAV_ITEMS = [
+  { id: 'overview', label: 'Overview' },
+  { id: 'watch', label: 'What to Watch' },
+  { id: 'my-team', label: 'My Team' },
+  { id: 'players', label: 'Players' },
+  { id: 'live', label: 'Live Match' },
+  { id: 'results', label: 'Past Fixtures' },
+  { id: 'predictions', label: 'AI Prediction' },
+  { id: 'squads', label: 'Squads' },
+]
+
+export const POSITION_LABELS = {
+  GK: 'Goalkeepers',
+  DF: 'Defenders',
+  MF: 'Midfielders',
+  FW: 'Forwards',
+}
+
+export async function fetchJson(url, { retries = 0, timeoutMs = 30000 } = {}) {
+  let lastError
+
+  for (let attempt = 0; attempt <= retries; attempt += 1) {
+    const controller = new AbortController()
+    const timeout = window.setTimeout(() => controller.abort(), timeoutMs)
+
+    try {
+      const response = await fetch(url, { signal: controller.signal })
+
+      if (!response.ok) {
+        throw new Error(`Request failed: ${response.status}`)
+      }
+
+      return await response.json()
+    } catch (error) {
+      lastError = error
+      if (attempt < retries) {
+        await new Promise((resolve) => window.setTimeout(resolve, 500))
+      }
+    } finally {
+      window.clearTimeout(timeout)
+    }
+  }
+
+  throw lastError
+}
+
+function getTimeZoneOffset(date, timeZone) {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hourCycle: 'h23',
+  }).formatToParts(date)
+  const values = Object.fromEntries(parts.map((part) => [part.type, part.value]))
+  const timeInZone = Date.UTC(
+    Number(values.year),
+    Number(values.month) - 1,
+    Number(values.day),
+    Number(values.hour),
+    Number(values.minute),
+    Number(values.second),
+  )
+
+  return timeInZone - date.getTime()
+}
+
+export function getStadiumTimeZone(stadiumId) {
+  return stadiumId ? 'UTC' : 'UTC'
+}
+
+export function parseMatchDate(value, timeZone = 'UTC') {
+  if (!value) return null
+
+  const [datePart, timePart] = value.split(' ')
+  if (!datePart || !timePart) return null
+
+  const [month, day, year] = datePart.split('/').map(Number)
+  const [hours, minutes] = timePart.split(':').map(Number)
+  const utcGuess = Date.UTC(year, month - 1, day, hours, minutes)
+  const firstGuess = new Date(utcGuess)
+  const firstOffset = getTimeZoneOffset(firstGuess, timeZone)
+  const matchDate = new Date(utcGuess - firstOffset)
+  const correctedOffset = getTimeZoneOffset(matchDate, timeZone)
+
+  return new Date(utcGuess - correctedOffset)
+}
+
+export function formatViewerTime(date) {
+  if (!date) return 'TBD'
+
+  return new Intl.DateTimeFormat(undefined, {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  }).format(date)
+}
+
+export function getViewerTimeZoneLabel() {
+  const formatter = new Intl.DateTimeFormat(undefined, {
+    timeZoneName: 'short',
+  })
+  const zonePart = formatter
+    .formatToParts(new Date())
+    .find((part) => part.type === 'timeZoneName')
+
+  return zonePart?.value || Intl.DateTimeFormat().resolvedOptions().timeZone || 'local time'
+}
+
+export function formatCountDown(date) {
+  if (!date) return 'Awaiting confirmation'
+
+  const now = new Date()
+  const diff = date.getTime() - now.getTime()
+
+  if (diff <= 0) return 'Match In Play'
+
+  const totalMinutes = Math.max(1, Math.ceil(diff / (1000 * 60)))
+  const days = Math.floor(totalMinutes / (24 * 60))
+  const hours = Math.floor((totalMinutes % (24 * 60)) / 60)
+  const minutes = totalMinutes % 60
+
+  if (days > 0) return `${days}d ${hours}h to kickoff`
+  if (hours > 0) return `${hours}h ${minutes}m to kickoff`
+
+  return `${minutes}m to kickoff`
+}
+
+export function isMatchInPlay(match) {
+  if (!match) return false
+  if (String(match.time_elapsed).toLowerCase() === 'live') return true
+  if (String(match.finished).toLowerCase() === 'true' || !match.date) return false
+
+  const timeSinceKickoff = Date.now() - match.date.getTime()
+  return timeSinceKickoff >= 0 && timeSinceKickoff <= 4 * 60 * 60 * 1000
+}
+
+export function numberValue(value) {
+  return Number.parseFloat(value ?? 0) || 0
+}
+
+export function normalizePosition(position) {
+  const value = (position || '').toUpperCase()
+
+  if (['GK', 'DF', 'MF', 'FW'].includes(value)) {
+    return value
+  }
+
+  const lowered = (position || '').toLowerCase()
+  if (lowered.includes('goal')) return 'GK'
+  if (lowered.includes('def')) return 'DF'
+  if (lowered.includes('mid')) return 'MF'
+  if (lowered.includes('forward') || lowered.includes('striker')) return 'FW'
+
+  return 'MF'
+}
+
+export function getTeamFormation(team) {
+  if (!team) return '4-3-3'
+
+  return team.formation || '4-3-3'
+}
+
+function getFormationRows(formation) {
+  const rows = formation
+    .split('-')
+    .map((part) => Number.parseInt(part, 10))
+    .filter(Boolean)
+
+  if (rows.reduce((sum, count) => sum + count, 0) !== 10) {
+    return [4, 3, 3]
+  }
+
+  return rows
+}
+
+export function getPlayerDisplayName(player) {
+  return player.shirtName || player.playerName
+}
+
+export function getPlayerFullName(player) {
+  if (player.firstNames || player.lastNames) {
+    return [player.firstNames, player.lastNames].filter(Boolean).join(' ')
+  }
+
+  return player.playerName
+}
+
+function buildLineFromPool(pool, count, preferredRoles) {
+  const line = []
+
+  preferredRoles.forEach((role) => {
+    while (line.length < count && pool[role]?.length) {
+      line.push(pool[role].shift())
+    }
+  })
+
+  const fallbackOrder = ['MF', 'FW', 'DF', 'GK']
+  fallbackOrder.forEach((role) => {
+    while (line.length < count && pool[role]?.length) {
+      line.push(pool[role].shift())
+    }
+  })
+
+  return line
+}
+
+function sortPlayersForSelection(players) {
+  const order = { GK: 0, DF: 1, MF: 2, FW: 3 }
+
+  return [...players].sort((left, right) => {
+    const roleGap =
+      (order[normalizePosition(left.position)] ?? 99) -
+      (order[normalizePosition(right.position)] ?? 99)
+
+    if (roleGap !== 0) return roleGap
+
+    return left.number - right.number
+  })
+}
+
+export function buildSquadShape(players, formation) {
+  const rows = getFormationRows(formation)
+  const buckets = {
+    GK: [],
+    DF: [],
+    MF: [],
+    FW: [],
+  }
+
+  sortPlayersForSelection(players).forEach((player) => {
+    buckets[normalizePosition(player.position)].push(player)
+  })
+
+  const goalkeeper = buildLineFromPool(buckets, 1, ['GK'])[0] || null
+  const lines = rows.map((count, index) => {
+    if (index === 0) return buildLineFromPool(buckets, count, ['DF', 'MF'])
+    if (index === rows.length - 1) return buildLineFromPool(buckets, count, ['FW', 'MF'])
+    return buildLineFromPool(buckets, count, ['MF', 'DF', 'FW'])
+  })
+
+  const starters = [goalkeeper, ...lines.flat()].filter(Boolean).slice(0, 11)
+  const reserves = players.filter(
+    (player) => !starters.some((starter) => starter.number === player.number),
+  )
+
+  return {
+    rows,
+    goalkeeper,
+    lines,
+    starters,
+    reserves,
+  }
+}
+
+export function getFormationRoleLabel(rowIndex, rowCount, totalRows) {
+  if (rowIndex === 0) return rowCount >= 5 ? 'Back line' : 'Defence'
+  if (rowIndex === totalRows - 1) return rowCount === 1 ? 'Striker' : 'Attack'
+  if (totalRows === 4 && rowIndex === 2) return 'Support line'
+
+  return 'Midfield'
+}
+
+export function getPlayerAge(dateOfBirth) {
+  const dob = new Date(dateOfBirth)
+  if (Number.isNaN(dob.getTime())) return 0
+  const today = new Date()
+  let age = today.getUTCFullYear() - dob.getUTCFullYear()
+  const hasHadBirthday =
+    today.getUTCMonth() > dob.getUTCMonth() ||
+    (today.getUTCMonth() === dob.getUTCMonth() &&
+      today.getUTCDate() >= dob.getUTCDate())
+
+  if (!hasHadBirthday) {
+    age -= 1
+  }
+
+  return age
+}
