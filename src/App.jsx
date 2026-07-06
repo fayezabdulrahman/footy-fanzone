@@ -5,6 +5,7 @@ import FixturesSection from './components/FixturesSection'
 import GroupsSection from './components/GroupsSection'
 import HeroSection from './components/HeroSection'
 import LiveMatchPage from './components/LiveMatchPage'
+import LeagueLeadersPanel from './components/LeagueLeadersPanel'
 import LoadingState from './components/LoadingState'
 import MyTeamPage from './components/MyTeamPage'
 import PlayerWatchlistPage from './components/PlayerWatchlistPage'
@@ -15,6 +16,7 @@ import TeamSnapshotCard from './components/TeamSnapshotCard'
 import WhatToWatchPage from './components/WhatToWatchPage'
 import { useFootball } from './context/useFootball'
 import { buildPredictionRows } from './lib/predictions'
+import { buildLeagueLeaders } from './lib/leagueLeaders'
 import { buildMatchImplications } from './lib/qualification'
 import {
   buildSquadShape,
@@ -42,12 +44,21 @@ function normalizeGames(games) {
     .sort((left, right) => left.date - right.date)
 }
 
-const DASHBOARD_CACHE_KEY = 'football-fan-zone-dashboard-v2'
+const DASHBOARD_CACHE_KEY = 'football-fan-zone-dashboard-v3'
 const SPOILER_FREE_KEY = 'football-fan-zone-spoiler-free-v1'
+const LIGHT_MODE_KEY = 'football-fan-zone-light-mode-v1'
 
 function readSpoilerFreePreference() {
   try {
     return localStorage.getItem(SPOILER_FREE_KEY) === 'true'
+  } catch {
+    return false
+  }
+}
+
+function readLightModePreference() {
+  try {
+    return localStorage.getItem(LIGHT_MODE_KEY) === 'true'
   } catch {
     return false
   }
@@ -73,10 +84,30 @@ function readCachedDashboard(competitionId) {
   }
 }
 
+function getFootballApiPath(competitionId, seasonYear) {
+  return `/api/football/${competitionId}?season=${seasonYear}`
+}
+
+function getStaticFootballPath(competitionId, seasonYear) {
+  return `/data/football/${competitionId}-${seasonYear}.json`
+}
+
+async function fetchFootballDashboard(competitionId, seasonYear, options) {
+  try {
+    return await fetchJson(getFootballApiPath(competitionId, seasonYear), options)
+  } catch (apiError) {
+    try {
+      return await fetchJson(getStaticFootballPath(competitionId, seasonYear), options)
+    } catch {
+      throw apiError
+    }
+  }
+}
+
 function App() {
   const { competition, navigate, page } = useFootball()
   const [initialDashboard] = useState(() =>
-    readCachedDashboard(competition.id),
+      readCachedDashboard(`${competition.id}:${competition.seasonYear}`),
   )
   const [dashboard, setDashboard] = useState(
     initialDashboard || {
@@ -92,6 +123,7 @@ function App() {
   const [error, setError] = useState('')
   const [dataWarning, setDataWarning] = useState('')
   const [hideSpoilers, setHideSpoilers] = useState(readSpoilerFreePreference)
+  const [lightMode, setLightMode] = useState(readLightModePreference)
   const hasDashboardData = useRef(Boolean(initialDashboard))
   const [currentTime, setCurrentTime] = useState(() => Date.now())
   const [selectedMatchId, setSelectedMatchId] = useState('')
@@ -101,13 +133,40 @@ function App() {
   useEffect(() => {
     let active = true
     let gamesRefreshTimer
+    const cacheKey = `${competition.id}:${competition.seasonYear}`
+    const cachedDashboard = readCachedDashboard(cacheKey)
+
+    hasDashboardData.current = Boolean(cachedDashboard)
+    queueMicrotask(() => {
+      if (!active) return
+
+      setSelectedMatchId('')
+      setSelectedCompletedMatchId('')
+      setSelectedTeamId('')
+      if (cachedDashboard) {
+        setDashboard(cachedDashboard)
+        setLoading(false)
+      } else {
+        setDashboard({
+          groups: [],
+          games: [],
+          squads: [],
+          stadiums: [],
+          standings: [],
+          teams: [],
+        })
+        setLoading(true)
+      }
+    })
 
     async function loadDashboard(isInitialLoad = false) {
       try {
         setError('')
-        const payload = await fetchJson(`/api/football/${competition.id}`, {
-          timeoutMs: 12000,
-        })
+        const payload = await fetchFootballDashboard(
+          competition.id,
+          competition.seasonYear,
+          { timeoutMs: 12000 },
+        )
         if (!active) return
 
         const nextDashboard = {
@@ -124,7 +183,7 @@ function App() {
 
         setDashboard(nextDashboard)
         localStorage.setItem(
-          `${DASHBOARD_CACHE_KEY}:${competition.id}`,
+          `${DASHBOARD_CACHE_KEY}:${competition.id}:${competition.seasonYear}`,
           JSON.stringify({
             ...nextDashboard,
             games: payload.games,
@@ -151,9 +210,11 @@ function App() {
 
     async function refreshGames(keepPollingOnFailure = false) {
       try {
-        const gamesResponse = await fetchJson(`/api/football/${competition.id}`, {
-          timeoutMs: 12000,
-        })
+        const gamesResponse = await fetchFootballDashboard(
+          competition.id,
+          competition.seasonYear,
+          { timeoutMs: 12000 },
+        )
         if (!active) return
 
         const normalizedGames = normalizeGames(gamesResponse.games || [])
@@ -174,7 +235,7 @@ function App() {
           teams: gamesResponse.teams || current.teams,
         }))
         localStorage.setItem(
-          `${DASHBOARD_CACHE_KEY}:${competition.id}`,
+          `${DASHBOARD_CACHE_KEY}:${competition.id}:${competition.seasonYear}`,
           JSON.stringify(gamesResponse),
         )
         setDataWarning('')
@@ -216,7 +277,7 @@ function App() {
       active = false
       window.clearTimeout(gamesRefreshTimer)
     }
-  }, [competition.id])
+  }, [competition.id, competition.seasonYear])
 
   useEffect(() => {
     const clockTimer = window.setInterval(() => {
@@ -233,6 +294,15 @@ function App() {
       // Preference persistence is optional when storage is unavailable.
     }
   }, [hideSpoilers])
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = lightMode ? 'light' : 'dark'
+    try {
+      localStorage.setItem(LIGHT_MODE_KEY, String(lightMode))
+    } catch {
+      // Preference persistence is optional when storage is unavailable.
+    }
+  }, [lightMode])
 
   if (loading) {
     return <LoadingState />
@@ -351,6 +421,11 @@ function App() {
     group: row.team.groups,
   }))
   const championPick = predictionRows[0]
+  const leagueLeaders = buildLeagueLeaders(
+    dashboard.games,
+    dashboard.squads,
+    dashboard.teams,
+  )
   const totalMatchesPlayed = predictionRows.reduce(
     (sum, item) => sum + item.matchesPlayed,
     0,
@@ -441,10 +516,12 @@ function App() {
           groups={groupTableRows}
           hideSpoilers={hideSpoilers}
           implications={activeLiveImplications}
+          lightMode={lightMode}
           match={activeLiveMatch}
           onBack={() => {
             navigate('overview')
           }}
+          onToggleLightMode={setLightMode}
           onToggleSpoilers={setHideSpoilers}
           stadium={stadiumMap[String(activeLiveMatch?.stadium_id)]}
           teamMap={teamMap}
@@ -462,7 +539,11 @@ function App() {
         <WhatToWatchPage
           games={dashboard.games}
           groupTableRows={groupTableRows}
+          hideSpoilers={hideSpoilers}
+          lightMode={lightMode}
           onOpenMatch={handleOpenWatchMatch}
+          onToggleLightMode={setLightMode}
+          onToggleSpoilers={setHideSpoilers}
           predictionProfiles={predictionProfiles}
           stadiumMap={stadiumMap}
           teamMap={teamMap}
@@ -484,12 +565,14 @@ function App() {
           hideSpoilers={hideSpoilers}
           implications={selectedCompletedImplications}
           key={selectedCompletedMatch?.id || 'results-empty'}
+          lightMode={lightMode}
           match={selectedCompletedMatch}
           matchOptions={completedMatches}
           onBack={() => {
             navigate('overview')
           }}
           onSelectMatch={handleSelectCompletedMatch}
+          onToggleLightMode={setLightMode}
           onToggleSpoilers={setHideSpoilers}
           stadium={stadiumMap[String(selectedCompletedMatch?.stadium_id)]}
           teamMap={teamMap}
@@ -506,6 +589,10 @@ function App() {
         <div className="ambient ambient-right" />
         <MyTeamPage
           games={dashboard.games}
+          hideSpoilers={hideSpoilers}
+          lightMode={lightMode}
+          onToggleLightMode={setLightMode}
+          onToggleSpoilers={setHideSpoilers}
           stadiumMap={stadiumMap}
           teams={dashboard.teams}
         />
@@ -521,6 +608,10 @@ function App() {
         <div className="ambient ambient-right" />
         <PlayerWatchlistPage
           games={dashboard.games}
+          hideSpoilers={hideSpoilers}
+          lightMode={lightMode}
+          onToggleLightMode={setLightMode}
+          onToggleSpoilers={setHideSpoilers}
           squads={dashboard.squads}
           teams={dashboard.teams}
         />
@@ -535,7 +626,13 @@ function App() {
         <div className="ambient ambient-left" />
         <div className="ambient ambient-right" />
         <main className="detail-page">
-          <SiteNav activePage={page} />
+          <SiteNav
+            activePage={page}
+            hideSpoilers={hideSpoilers}
+            lightMode={lightMode}
+            onToggleLightMode={setLightMode}
+            onToggleSpoilers={setHideSpoilers}
+          />
           <header className="detail-page-header">
             <div>
               <p className="eyebrow">
@@ -582,7 +679,9 @@ function App() {
           stadiumMap[String(latestCompletedMatch?.stadium_id)]
         }
         hideSpoilers={hideSpoilers}
+        lightMode={lightMode}
         onOpenLatestResult={handleOpenLatestResult}
+        onToggleLightMode={setLightMode}
         onToggleSpoilers={setHideSpoilers}
         spotlightImplications={spotlightImplications}
         spotlightMatch={spotlightMatch}
@@ -608,7 +707,10 @@ function App() {
           />
         </section>
 
+        <LeagueLeadersPanel leaders={leagueLeaders} />
+
         <GroupsSection
+          games={dashboard.games}
           groupTableRows={groupTableRows}
           onSelectTeam={handleSelectTeam}
         />

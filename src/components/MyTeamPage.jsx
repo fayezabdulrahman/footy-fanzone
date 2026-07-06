@@ -115,7 +115,15 @@ function getGoogleCalendarUrl(match, stadiumMap) {
   return `https://calendar.google.com/calendar/render?${params}`
 }
 
-function MyTeamPage({ games, stadiumMap, teams }) {
+function MyTeamPage({
+  games,
+  hideSpoilers,
+  lightMode = false,
+  onToggleLightMode,
+  onToggleSpoilers,
+  stadiumMap,
+  teams,
+}) {
   const [preferences, setPreferences] = useState(readPreferences)
   const [teamSearch, setTeamSearch] = useState('')
   const [notificationMessage, setNotificationMessage] = useState('')
@@ -251,7 +259,13 @@ function MyTeamPage({ games, stadiumMap, teams }) {
 
   return (
     <main className="detail-page my-world-cup-page">
-      <SiteNav activePage="my-team" />
+      <SiteNav
+        activePage="my-team"
+        hideSpoilers={hideSpoilers}
+        lightMode={lightMode}
+        onToggleLightMode={onToggleLightMode}
+        onToggleSpoilers={onToggleSpoilers}
+      />
 
       <header className="my-world-cup-hero">
         <div>

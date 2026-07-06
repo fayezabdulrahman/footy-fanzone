@@ -1,9 +1,19 @@
 import { useEffect, useRef, useState } from 'react'
 import { useFootball } from '../context/useFootball'
 import { NAV_ITEMS } from '../lib/football'
+import { FEATURES } from '../config/features'
+import LeagueWorkspaceNav from './LeagueWorkspaceNav'
+import NavSettingsMenu from './NavSettingsMenu'
 
-function SiteNav({ activePage = 'overview' }) {
+function SiteNav({
+  activePage = 'overview',
+  hideSpoilers = false,
+  lightMode = false,
+  onToggleLightMode,
+  onToggleSpoilers,
+}) {
   const [isMenuOpen, setIsMenuOpen] = useState(false)
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false)
   const navRef = useRef(null)
   const isOverview = activePage === 'overview'
   const {
@@ -11,18 +21,22 @@ function SiteNav({ activePage = 'overview' }) {
     competition,
     competitions,
     selectCompetition,
+    selectSeason,
+    seasons,
   } = useFootball()
 
   useEffect(() => {
     const handlePointerDown = (event) => {
       if (!navRef.current?.contains(event.target)) {
         setIsMenuOpen(false)
+        setIsSettingsOpen(false)
       }
     }
 
     const handleKeyDown = (event) => {
       if (event.key === 'Escape') {
         setIsMenuOpen(false)
+        setIsSettingsOpen(false)
       }
     }
 
@@ -38,7 +52,9 @@ function SiteNav({ activePage = 'overview' }) {
   return (
     <>
       <nav
-        className={`site-nav ${isMenuOpen ? 'menu-open' : ''}`}
+        className={`site-nav ${isMenuOpen ? 'menu-open' : ''} ${
+          isSettingsOpen ? 'settings-open' : ''
+        }`}
         aria-label="Primary navigation"
         ref={navRef}
       >
@@ -50,54 +66,108 @@ function SiteNav({ activePage = 'overview' }) {
           <p className="eyebrow">Football companion</p>
           <h1>Football Fan Zone</h1>
         </a>
-        <button
-          className="nav-menu-toggle"
-          type="button"
-          aria-controls="primary-menu"
-          aria-expanded={isMenuOpen}
-          aria-label={
-            isMenuOpen ? 'Close navigation menu' : 'Open navigation menu'
-          }
-          onClick={() => setIsMenuOpen((current) => !current)}
-        >
-          <span />
-          <span />
-          <span />
-        </button>
-        <div className="jump-nav" id="primary-menu">
-          {NAV_ITEMS.map((item) => (
-            <a
-              key={item.id}
-              className={item.id === activePage ? 'active' : ''}
-              href={buildHref(item.id)}
-              onClick={() => setIsMenuOpen(false)}
-            >
-              {item.label}
-            </a>
-          ))}
+        <div className="nav-actions">
+          <div className="jump-nav" id="primary-menu">
+            {NAV_ITEMS.map((item) => (
+              <a
+                key={item.id}
+                className={item.id === activePage ? 'active' : ''}
+                href={buildHref(item.id)}
+                onClick={() => {
+                  setIsMenuOpen(false)
+                  setIsSettingsOpen(false)
+                }}
+              >
+                {item.label}
+              </a>
+            ))}
+          </div>
+          <NavSettingsMenu
+            hideSpoilers={hideSpoilers}
+            isOpen={isSettingsOpen}
+            lightMode={lightMode}
+            onOpenChange={(nextOpen) => {
+              setIsSettingsOpen(nextOpen)
+              if (nextOpen) setIsMenuOpen(false)
+            }}
+            onToggleLightMode={onToggleLightMode}
+            onToggleSpoilers={onToggleSpoilers}
+          />
+          <button
+            className="nav-menu-toggle"
+            type="button"
+            aria-controls="primary-menu"
+            aria-expanded={isMenuOpen}
+            aria-label={
+              isMenuOpen ? 'Close navigation menu' : 'Open navigation menu'
+            }
+            onClick={() => {
+              setIsMenuOpen((current) => !current)
+              setIsSettingsOpen(false)
+            }}
+          >
+            <span />
+            <span />
+            <span />
+          </button>
         </div>
       </nav>
 
-      <section className="league-picker" aria-label="Select competition">
-        <div>
-          <p className="eyebrow">Choose your league</p>
-          <strong>{competition.name}</strong>
-          <span>{competition.country} · {competition.season}</span>
+      <aside className="league-picker" aria-label="Top leagues">
+        <div className="league-picker-heading">
+          <div>
+            <p className="eyebrow">Browse football</p>
+            <h2>Top leagues</h2>
+          </div>
+          <span>{competitions.length}</span>
         </div>
         <div className="league-pill-list">
           {competitions.map((item) => (
             <button
               aria-pressed={item.id === competition.id}
+              aria-label={`Switch to ${item.name}`}
               className={item.id === competition.id ? 'active' : ''}
               key={item.id}
               onClick={() => selectCompetition(item.id)}
               type="button"
             >
-              {item.name}
+              <span
+                aria-hidden="true"
+                className={`league-badge league-badge-${item.id}`}
+              >
+                <img
+                  alt=""
+                  loading="lazy"
+                  onError={(event) => {
+                    event.currentTarget.hidden = true
+                  }}
+                  src={item.logo}
+                />
+                <span className="league-badge-fallback">{item.badge}</span>
+              </span>
+              <span className="league-name">
+                <strong>{item.shortName || item.name}</strong>
+                <small>{item.country}</small>
+              </span>
+              <span aria-hidden="true" className="league-arrow">›</span>
             </button>
           ))}
         </div>
-      </section>
+        <label className="league-current">
+          <span>Season</span>
+          <select
+            aria-label="Select season"
+            onChange={(event) => selectSeason(event.target.value)}
+            value={competition.seasonYear}
+          >
+            {seasons.map((season) => (
+              <option key={season.year} value={season.year}>
+                {season.label}
+              </option>
+            ))}
+          </select>
+        </label>
+      </aside>
 
       <div className={`page-context${isOverview ? ' is-overview' : ''}`}>
         <div className="mobile-page-title">
@@ -115,6 +185,10 @@ function SiteNav({ activePage = 'overview' }) {
           </a>
         )}
       </div>
+
+      {FEATURES.leagueWorkspaceNav && (
+        <LeagueWorkspaceNav activePage={activePage} />
+      )}
     </>
   )
 }

@@ -22,7 +22,11 @@ function ScoreRing({ score }) {
 function WhatToWatchPage({
   games,
   groupTableRows,
+  hideSpoilers,
+  lightMode = false,
   onOpenMatch,
+  onToggleLightMode,
+  onToggleSpoilers,
   predictionProfiles,
   stadiumMap,
   teamMap,
@@ -42,7 +46,13 @@ function WhatToWatchPage({
 
   return (
     <main className="detail-page watch-page">
-      <SiteNav activePage="watch" />
+      <SiteNav
+        activePage="watch"
+        hideSpoilers={hideSpoilers}
+        lightMode={lightMode}
+        onToggleLightMode={onToggleLightMode}
+        onToggleSpoilers={onToggleSpoilers}
+      />
 
       <header className="watch-hero">
         <div>

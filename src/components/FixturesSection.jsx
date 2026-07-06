@@ -5,6 +5,7 @@ import {
   getViewerTimeZoneLabel,
   isMatchInPlay,
 } from '../lib/football'
+import { useFootball } from '../context/useFootball'
 import {
   fetchOddsDay,
   findFixtureOdds,
@@ -157,6 +158,7 @@ function FixturesSection({
   teamMap,
   onSelectMatch,
 }) {
+  const { competition } = useFootball()
   const [isCompact, setIsCompact] = useState(readCompactPreference)
   const [favoriteTeamIds, setFavoriteTeamIds] = useState(readFavoriteTeamIds)
   const [todayOddsEvents, setTodayOddsEvents] = useState([])
@@ -344,7 +346,7 @@ function FixturesSection({
             <div className="empty-personal-feed">
               <strong>The league season is complete.</strong>
               <span>
-                Browse Past Fixtures for every result from the 2025–26 season.
+                Browse Past Fixtures for every result from the {competition.season} season.
               </span>
             </div>
           )}

@@ -51,7 +51,9 @@ function HeroSection({
   hideSpoilers = false,
   latestCompletedMatch,
   latestCompletedStadium,
+  lightMode = false,
   onOpenLatestResult,
+  onToggleLightMode,
   onToggleSpoilers,
   spotlightImplications,
   spotlightMatch,
@@ -68,23 +70,13 @@ function HeroSection({
 
   return (
     <header className="hero-panel" id="overview">
-      <SiteNav activePage="overview" />
-
-      <section className="spoiler-mode-panel" aria-label="Spoiler-free mode">
-        <div>
-          <strong>Spoiler-free mode</strong>
-          <span>Hide live scores and results while you browse fixtures.</span>
-        </div>
-        <label className="spoiler-mode-toggle">
-          <input
-            type="checkbox"
-            checked={hideSpoilers}
-            onChange={(event) => onToggleSpoilers?.(event.target.checked)}
-          />
-          <span aria-hidden="true" />
-          {hideSpoilers ? 'On' : 'Off'}
-        </label>
-      </section>
+      <SiteNav
+        activePage="overview"
+        hideSpoilers={hideSpoilers}
+        lightMode={lightMode}
+        onToggleLightMode={onToggleLightMode}
+        onToggleSpoilers={onToggleSpoilers}
+      />
 
       <div className="hero-grid">
         <section className="hero-highlight card">

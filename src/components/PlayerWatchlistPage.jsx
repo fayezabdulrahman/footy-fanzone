@@ -226,7 +226,15 @@ function getSecondaryStats(player, stats) {
   return baseStats
 }
 
-function PlayerWatchlistPage({ games, squads, teams }) {
+function PlayerWatchlistPage({
+  games,
+  hideSpoilers,
+  lightMode = false,
+  onToggleLightMode,
+  onToggleSpoilers,
+  squads,
+  teams,
+}) {
   const [followedPlayerIds, setFollowedPlayerIds] = useState(readWatchlist)
   const [query, setQuery] = useState('')
   const [summariesByMatchId, setSummariesByMatchId] = useState({})
@@ -360,7 +368,13 @@ function PlayerWatchlistPage({ games, squads, teams }) {
 
   return (
     <main className="detail-page player-watchlist-page">
-      <SiteNav activePage="players" />
+      <SiteNav
+        activePage="players"
+        hideSpoilers={hideSpoilers}
+        lightMode={lightMode}
+        onToggleLightMode={onToggleLightMode}
+        onToggleSpoilers={onToggleSpoilers}
+      />
 
       <header className="player-watchlist-hero">
         <div>

@@ -2,11 +2,16 @@ import { useEffect, useMemo, useState } from 'react'
 import {
   COMPETITIONS,
   DEFAULT_COMPETITION_ID,
+  DEFAULT_SEASON_YEAR,
+  SEASONS,
   getCompetition,
+  getSeason,
+  getSeasonBySlug,
 } from '../config/competitions'
 import { FootballContext } from './footballContext'
 
 const COMPETITION_KEY = 'football-fan-zone-competition-v1'
+const SEASON_KEY = 'football-fan-zone-season-v1'
 const VALID_PAGES = new Set([
   'overview',
   'watch',
@@ -33,6 +38,17 @@ function readSavedCompetitionId() {
   }
 }
 
+function readSavedSeasonYear() {
+  try {
+    const saved = Number(localStorage.getItem(SEASON_KEY))
+    return SEASONS.some((season) => season.year === saved)
+      ? saved
+      : DEFAULT_SEASON_YEAR
+  } catch {
+    return DEFAULT_SEASON_YEAR
+  }
+}
+
 function parseRoute() {
   const parts = window.location.hash
     .replace(/^#\/?/, '')
@@ -43,12 +59,20 @@ function parseRoute() {
     (competition) => competition.id === firstPart,
   )
   const competitionId = hasCompetition ? firstPart : readSavedCompetitionId()
-  const requestedPage = hasCompetition ? parts[1] : firstPart
+  const season = hasCompetition
+    ? getSeasonBySlug(parts[1]) || getSeason(readSavedSeasonYear())
+    : getSeason(readSavedSeasonYear())
+  const requestedPage = hasCompetition
+    ? season.slug === parts[1]
+      ? parts[2]
+      : parts[1]
+    : firstPart
   const page = PAGE_ALIASES[requestedPage] || requestedPage || 'overview'
 
   return {
     competitionId,
     page: VALID_PAGES.has(page) ? page : 'overview',
+    seasonYear: season.year,
   }
 }
 
@@ -70,27 +94,53 @@ export function FootballProvider({ children }) {
   }, [route.competitionId])
 
   useEffect(() => {
-    const canonicalHash = `#/${route.competitionId}/${route.page}`
+    try {
+      localStorage.setItem(SEASON_KEY, String(route.seasonYear))
+    } catch {
+      // The URL remains the source of truth when storage is unavailable.
+    }
+  }, [route.seasonYear])
+
+  useEffect(() => {
+    const season = getSeason(route.seasonYear)
+    const canonicalHash = `#/${route.competitionId}/${season.slug}/${route.page}`
     if (window.location.hash !== canonicalHash) {
       window.history.replaceState(null, '', canonicalHash)
     }
   }, [route])
 
   const value = useMemo(() => {
-    const buildHref = (page, competitionId = route.competitionId) =>
-      `#/${competitionId}/${page}`
-    const navigate = (page, competitionId = route.competitionId) => {
-      window.location.hash = `/${competitionId}/${page}`
+    const season = getSeason(route.seasonYear)
+    const buildHref = (
+      page,
+      competitionId = route.competitionId,
+      seasonYear = route.seasonYear,
+    ) => `#/${competitionId}/${getSeason(seasonYear).slug}/${page}`
+    const navigate = (
+      page,
+      competitionId = route.competitionId,
+      seasonYear = route.seasonYear,
+    ) => {
+      window.location.hash = `/${competitionId}/${getSeason(seasonYear).slug}/${page}`
+    }
+    const competition = {
+      ...getCompetition(route.competitionId),
+      season: season.label,
+      seasonYear: season.year,
     }
 
     return {
       buildHref,
-      competition: getCompetition(route.competitionId),
+      competition,
       competitions: COMPETITIONS,
       navigate,
       page: route.page,
+      season,
+      seasons: SEASONS,
       selectCompetition: (competitionId) =>
-        navigate(route.page, competitionId),
+        navigate(route.page, competitionId, route.seasonYear),
+      selectSeason: (seasonYear) =>
+        navigate(route.page, route.competitionId, Number(seasonYear)),
     }
   }, [route])
 

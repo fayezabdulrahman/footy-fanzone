@@ -1,39 +1,57 @@
+const SEASONS = [
+  { year: 2026, label: '2026–27' },
+  { year: 2025, label: '2025–26' },
+  { year: 2024, label: '2024–25' },
+]
+const DEFAULT_SEASON_YEAR = SEASONS[0].year
+
 const COMPETITIONS = {
   'premier-league': {
     country: 'England',
     espnId: 'eng.1',
     name: 'Premier League',
-    season: '2025–26',
+    season: SEASONS[0].label,
   },
   'la-liga': {
     country: 'Spain',
     espnId: 'esp.1',
     name: 'La Liga',
-    season: '2025–26',
+    season: SEASONS[0].label,
   },
   bundesliga: {
     country: 'Germany',
     espnId: 'ger.1',
     name: 'Bundesliga',
-    season: '2025–26',
+    season: SEASONS[0].label,
   },
   'serie-a': {
     country: 'Italy',
     espnId: 'ita.1',
     name: 'Serie A',
-    season: '2025–26',
+    season: SEASONS[0].label,
   },
   'ligue-1': {
     country: 'France',
     espnId: 'fra.1',
     name: 'Ligue 1',
-    season: '2025–26',
+    season: SEASONS[0].label,
   },
 }
 
 const CACHE_TTL_MS = 15 * 60 * 1000
 const cache = new Map()
 const pending = new Map()
+
+function getSeasonConfig(seasonYear) {
+  return (
+    SEASONS.find((season) => season.year === Number(seasonYear)) ||
+    SEASONS[0]
+  )
+}
+
+function getScoreboardDateRange(seasonYear) {
+  return `${seasonYear}0701-${Number(seasonYear) + 1}0630`
+}
 
 function getStat(entry, name) {
   return Number(entry.stats?.find((stat) => stat.name === name)?.value || 0)
@@ -119,6 +137,23 @@ function normalizeGame(event, competition, matchday) {
     time_elapsed:
       status.state === 'in' ? 'live' : status.completed ? 'finished' : 'notstarted',
     statusDetail: status.detail || status.description || '',
+    scorers: (contest.details || [])
+      .filter(
+        (detail) =>
+          detail.scoringPlay &&
+          !detail.ownGoal &&
+          detail.athletesInvolved?.[0],
+      )
+      .map((detail) => {
+        const athlete = detail.athletesInvolved[0]
+        return {
+          id: String(athlete.id),
+          name: athlete.displayName || athlete.fullName || athlete.shortName,
+          shortName: athlete.shortName || athlete.displayName,
+          headshot: athlete.headshot || '',
+          teamId: String(detail.team?.id || athlete.team?.id || ''),
+        }
+      }),
   }
 }
 
@@ -202,16 +237,17 @@ async function fetchJson(url) {
   }
 }
 
-async function fetchCompetitionData(competitionId) {
+async function fetchCompetitionData(competitionId, seasonYear = DEFAULT_SEASON_YEAR) {
   const competition = COMPETITIONS[competitionId]
   if (!competition) throw new Error(`Unsupported competition: ${competitionId}`)
+  const season = getSeasonConfig(seasonYear)
 
   const scoreboardUrl =
     `https://site.api.espn.com/apis/site/v2/sports/soccer/${competition.espnId}` +
-    '/scoreboard?dates=20250701-20260630&limit=500'
+    `/scoreboard?dates=${getScoreboardDateRange(season.year)}&limit=500`
   const standingsUrl =
     `https://site.api.espn.com/apis/v2/sports/soccer/${competition.espnId}` +
-    '/standings?season=2025&region=us&lang=en&contentorigin=espn&type=0&level=0&sort=rank%3Aasc'
+    `/standings?season=${season.year}&region=us&lang=en&contentorigin=espn&type=0&level=0&sort=rank%3Aasc`
 
   const [scoreboard, standingsPayload] = await Promise.all([
     fetchJson(scoreboardUrl),
@@ -239,6 +275,8 @@ async function fetchCompetitionData(competitionId) {
     competition: {
       id: competitionId,
       ...competition,
+      season: season.label,
+      seasonYear: season.year,
     },
     games: normalizeGames(events, competition),
     groups: [
@@ -260,27 +298,36 @@ export function getCompetitionConfig(competitionId) {
   return COMPETITIONS[competitionId] || null
 }
 
-export async function getFootballCompetition(competitionId) {
-  const cached = cache.get(competitionId)
+export function getSeasonOptions() {
+  return SEASONS
+}
+
+export async function getFootballCompetition(
+  competitionId,
+  seasonYear = DEFAULT_SEASON_YEAR,
+) {
+  const season = getSeasonConfig(seasonYear)
+  const cacheKey = `${competitionId}:${season.year}`
+  const cached = cache.get(cacheKey)
   if (cached && Date.now() < cached.expiresAt) return cached.payload
 
-  if (!pending.has(competitionId)) {
+  if (!pending.has(cacheKey)) {
     pending.set(
-      competitionId,
-      fetchCompetitionData(competitionId)
+      cacheKey,
+      fetchCompetitionData(competitionId, season.year)
         .then((payload) => {
-          cache.set(competitionId, {
+          cache.set(cacheKey, {
             expiresAt: Date.now() + CACHE_TTL_MS,
             payload,
           })
           return payload
         })
-        .finally(() => pending.delete(competitionId)),
+        .finally(() => pending.delete(cacheKey)),
     )
   }
 
   try {
-    return await pending.get(competitionId)
+    return await pending.get(cacheKey)
   } catch (error) {
     if (cached?.payload) return cached.payload
     throw error

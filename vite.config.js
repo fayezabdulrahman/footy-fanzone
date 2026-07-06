@@ -22,6 +22,8 @@ function localFootballApi() {
           ?.split('?')[0]
           .split('/')
           .filter(Boolean)[0]
+        const requestUrl = new URL(req.url || '/', 'http://localhost')
+        const seasonYear = Number(requestUrl.searchParams.get('season'))
         if (!getCompetitionConfig(competitionId)) {
           res.statusCode = 404
           res.setHeader('Content-Type', 'application/json')
@@ -30,7 +32,7 @@ function localFootballApi() {
         }
 
         try {
-          const payload = await getFootballCompetition(competitionId)
+          const payload = await getFootballCompetition(competitionId, seasonYear)
           res.statusCode = 200
           res.setHeader('Cache-Control', 'no-store')
           res.setHeader('Content-Type', 'application/json')

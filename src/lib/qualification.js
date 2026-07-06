@@ -10,6 +10,27 @@ function getTeamName(teamId, match, teamMap) {
   return 'This team'
 }
 
+function hasLeagueStarted(table, games) {
+  return (
+    table.teams.some((entry) => numberValue(entry.mp) > 0) ||
+    games.some(
+      (game) =>
+        game.type === 'league' &&
+        String(game.finished).toLowerCase() === 'true',
+    )
+  )
+}
+
+function getLeaguePositionItem(entry, position, fallbackName) {
+  const name = entry?.team?.name_en || fallbackName
+
+  if (!entry || numberValue(entry.mp) === 0) {
+    return `${name} have not played a league match yet.`
+  }
+
+  return `${name} are ${position}${getOrdinal(position)} in the table.`
+}
+
 function applyOutcome(points, game, outcome) {
   const nextPoints = { ...points }
   const homeId = String(game.home_team_id)
@@ -110,6 +131,17 @@ export function buildMatchImplications(match, groupTableRows, games, teamMap) {
   if (match.type === 'league') {
     const table = groupTableRows[0]
     if (!table?.teams?.length) return null
+    if (!hasLeagueStarted(table, games)) {
+      return {
+        eyebrow: 'What this match means',
+        items: [
+          `This is an early ${match.competitionName || 'league'} fixture before the table has taken shape.`,
+          'A result here will set the first meaningful positions once the season is underway.',
+        ],
+        note: 'No league positions are shown until official results have been played.',
+      }
+    }
+
     const homeIndex = table.teams.findIndex(
       (entry) => String(entry.team_id) === String(match.home_team_id),
     )
@@ -121,16 +153,28 @@ export function buildMatchImplications(match, groupTableRows, games, teamMap) {
     const items = []
 
     if (homeIndex >= 0) {
-      items.push(`${home?.name_en || 'The home side'} are ${homeIndex + 1}${getOrdinal(homeIndex + 1)} in the table.`)
+      items.push(
+        getLeaguePositionItem(
+          table.teams[homeIndex],
+          homeIndex + 1,
+          home?.name_en || 'The home side',
+        ),
+      )
     }
     if (awayIndex >= 0) {
-      items.push(`${away?.name_en || 'The away side'} are ${awayIndex + 1}${getOrdinal(awayIndex + 1)} in the table.`)
+      items.push(
+        getLeaguePositionItem(
+          table.teams[awayIndex],
+          awayIndex + 1,
+          away?.name_en || 'The away side',
+        ),
+      )
     }
 
     return {
       eyebrow: 'What this match means',
       items,
-      note: 'League position reflects the latest official standings.',
+      note: 'League position reflects the latest official standings after played matches.',
     }
   }
 

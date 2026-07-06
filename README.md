@@ -12,7 +12,7 @@ using league-specific fixtures, results, tables, clubs, players, and squads.
 - Serie A
 - Ligue 1
 
-The current data season is 2025–26. Competition and page state are represented
+The current data season is 2026–27. Competition and page state are represented
 in bookmarkable routes:
 
 ```text
